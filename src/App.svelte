@@ -18,6 +18,7 @@
   let statusMessage = 'Ready';
 
   let canvasContainer: HTMLDivElement;
+  let playInterval: number | null = null;
 
   onMount(() => {
     renderer = new EngineRenderer(canvasContainer);
@@ -45,6 +46,10 @@
   });
 
   onDestroy(() => {
+    if (playInterval) {
+      clearInterval(playInterval);
+      playInterval = null;
+    }
     renderer?.dispose();
     parser?.dispose();
     store?.close();
@@ -57,7 +62,13 @@
   }
 
   function generateData() {
+    if (playInterval) {
+      clearInterval(playInterval);
+      playInterval = null;
+      isPlaying = false;
+    }
     telemetryHistory = [];
+    playhead = 0;
     parseProgress = 0;
     statusMessage = 'Generating and parsing data...';
     const mockData = parser?.generateMockData(50000);
@@ -67,7 +78,27 @@
   }
 
   function togglePlay() {
+    if (telemetryHistory.length === 0) {
+      statusMessage = 'No data loaded. Click "Generate Telemetry" first.';
+      return;
+    }
+
     isPlaying = !isPlaying;
+
+    if (isPlaying) {
+      if (playhead >= telemetryHistory.length - 1) {
+        playhead = 0;
+      }
+      playInterval = setInterval(() => {
+        playhead = (playhead + 1) % telemetryHistory.length;
+        updateDisplay();
+      }, 50) as unknown as number;
+    } else {
+      if (playInterval) {
+        clearInterval(playInterval);
+        playInterval = null;
+      }
+    }
   }
 
   function setPlayhead(value: number) {
@@ -114,14 +145,6 @@
 
   function formatTime(timestamp: number): string {
     return new Date(timestamp).toLocaleString();
-  }
-
-  $: if (isPlaying && telemetryHistory.length > 0) {
-    const interval = setInterval(() => {
-      playhead = (playhead + 1) % telemetryHistory.length;
-      updateDisplay();
-    }, 50);
-    onDestroy(() => clearInterval(interval));
   }
 </script>
 
